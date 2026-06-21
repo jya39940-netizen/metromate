@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Metro Mate (메트로 메이트) - 실시간 지하철 정보</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+    
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Custom Style -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="glass-bg-container">
+        <!-- Ambient decorative blobs -->
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+        <div class="blob blob-3"></div>
+        
+        <header class="app-header">
+            <div class="logo-area">
+                <i class="fa-solid fa-subway logo-icon"></i>
+                <h1>Metro Mate <span>메트로 메이트</span></h1>
+            </div>
+            
+            <div class="auth-status-container">
+                <span id="user-welcome" class="user-welcome hidden"></span>
+                <button id="btn-auth-action" class="btn btn-glass">
+                    <i class="fa-solid fa-right-to-bracket"></i> 로그인
+                </button>
+            </div>
+        </header>
+        
+        <main class="app-main">
+            <!-- Hero Panel: Line & Station Selection -->
+            <section class="hero-panel glass-card">
+                <div class="search-title">
+                    <h2>어떤 열차에 탑승하시나요?</h2>
+                    <p>노선과 역을 선택하여 최적의 칸 정보를 확인하세요.</p>
+                </div>
+                
+                <div class="selection-controls">
+                    <div class="control-group">
+                        <label for="select-line"><i class="fa-solid fa-route"></i> 노선 선택</label>
+                        <select id="select-line" class="styled-select">
+                            <option value="">노선을 선택하세요</option>
+                        </select>
+                    </div>
+                    
+                    <div class="control-group">
+                        <label for="select-station"><i class="fa-solid fa-map-pin"></i> 역 선택</label>
+                        <select id="select-station" class="styled-select" disabled>
+                            <option value="">역을 선택하세요</option>
+                        </select>
+                    </div>
+                    
+                    <div class="control-group train-group">
+                        <label for="input-train-no"><i class="fa-solid fa-train"></i> 열차 번호 (옵션)</label>
+                        <div class="train-input-wrapper">
+                            <input type="text" id="input-train-no" placeholder="예: 2042" value="2042">
+                            <button id="btn-refresh-train" class="btn-icon" title="조회"><i class="fa-solid fa-rotate"></i></button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            
+            <!-- Dashboard Navigation Tabs -->
+            <nav class="dashboard-tabs">
+                <button class="tab-btn active" data-tab="tab-congestion">
+                    <i class="fa-solid fa-users"></i> 실시간 혼잡도
+                </button>
+                <button class="tab-btn" data-tab="tab-cooling">
+                    <i class="fa-solid fa-snowflake"></i> 냉방 상태
+                </button>
+                <button class="tab-btn" data-tab="tab-transfer">
+                    <i class="fa-solid fa-arrows-split-up-and-left"></i> 환승 최적 칸
+                </button>
+                <button class="tab-btn" data-tab="tab-exit">
+                    <i class="fa-solid fa-door-open"></i> 출구 최적 칸
+                </button>
+                <button class="tab-btn" data-tab="tab-report">
+                    <i class="fa-solid fa-bullhorn"></i> 실시간 제보
+                </button>
+            </nav>
+            
+            <!-- Dashboard Content Container -->
+            <section class="dashboard-content">
+                
+                <!-- Tab: Congestion -->
+                <div id="tab-congestion" class="tab-pane active">
+                    <div class="pane-header">
+                        <h3><i class="fa-solid fa-users icon-accent"></i> 실시간 혼잡도 조회</h3>
+                        <p>각 지하철 칸의 현재 혼잡 등급을 실시간으로 분석하여 안내합니다.</p>
+                    </div>
+                    
+                    <div class="empty-state" id="congestion-empty">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <p>노선과 현재 역을 선택하면 실시간 혼잡도가 시각화됩니다.</p>
+                    </div>
+                    
+                    <div class="train-visualization-card glass-card hidden" id="congestion-visual-card">
+                        <div class="train-meta">
+                            <span class="train-badge" id="congestion-train-badge">2호선 #2042 열차</span>
+                            <div class="legend">
+                                <span class="legend-item"><span class="legend-color relaxed"></span> 여유</span>
+                                <span class="legend-item"><span class="legend-color normal"></span> 보통</span>
+                                <span class="legend-item"><span class="legend-color crowded"></span> 혼잡</span>
+                                <span class="legend-item"><span class="legend-color very-crowded"></span> 매우 혼잡</span>
+                            </div>
+                        </div>
+                        
+                        <!-- Visual Train Rendering -->
+                        <div class="train-container-outer">
+                            <div class="train-engine train-left"><i class="fa-solid fa-caret-left"></i> 운전실</div>
+                            <div class="train-cars-wrapper" id="congestion-cars">
+                                <!-- Dynamically generated cars -->
+                            </div>
+                            <div class="train-engine train-right">운전실 <i class="fa-solid fa-caret-right"></i></div>
+                        </div>
+                        
+                        <div class="analysis-box">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                            <span id="congestion-recommendation">가장 한적한 칸은 <strong>3호차</strong> 및 <strong>4호차</strong>입니다.</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Tab: Cooling -->
+                <div id="tab-cooling" class="tab-pane">
+                    <div class="pane-header">
+                        <h3><i class="fa-solid fa-snowflake icon-accent"></i> 실시간 냉방 상태</h3>
+                        <p>열차 내 가장 시원하고 쾌적한 온도를 유지하고 있는 칸의 순위입니다.</p>
+                    </div>
+                    
+                    <div class="empty-state" id="cooling-empty">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <p>노선과 역을 선택하면 가장 시원한 칸 정보가 제공됩니다.</p>
+                    </div>
+                    
+                    <div class="cooling-card glass-card hidden" id="cooling-visual-card">
+                        <div class="coolest-highlight">
+                            <div class="coolest-label">현재 가장 시원한 칸 ❄️</div>
+                            <div class="coolest-car-num" id="coolest-car-display">5호차</div>
+                            <div class="coolest-temp" id="coolest-temp-display">20.5°C</div>
+                        </div>
+                        
+                        <div class="cooling-rank-list" id="cooling-ranks">
+                            <!-- Ranked cars -->
+                        </div>
+                        
+                        <div class="train-container-outer mini-train">
+                            <div class="train-cars-wrapper" id="cooling-cars-visual">
+                                <!-- Cars with fan speed/colors -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Tab: Transfer -->
+                <div id="tab-transfer" class="tab-pane">
+                    <div class="pane-header">
+                        <h3><i class="fa-solid fa-arrows-split-up-and-left icon-accent"></i> 환승 최적 칸 추천</h3>
+                        <p>출발역과 도착역을 입력하시면 빠른 환승이 가능한 열차 칸과 승차 위치를 계산합니다.</p>
+                    </div>
+                    
+                    <div class="transfer-card glass-card">
+                        <div class="transfer-search-form">
+                            <div class="route-input-group">
+                                <div class="station-input">
+                                    <label for="transfer-from">출발역</label>
+                                    <input type="text" id="transfer-from" placeholder="예: 강남" list="transfer-stations-list">
+                                </div>
+                                <div class="route-arrow">
+                                    <i class="fa-solid fa-arrow-right-long"></i>
+                                </div>
+                                <div class="station-input">
+                                    <label for="transfer-to">도착역</label>
+                                    <input type="text" id="transfer-to" placeholder="예: 서울역" list="transfer-stations-list">
+                                </div>
+                            </div>
+                            
+                            <datalist id="transfer-stations-list">
+                                <!-- Populated dynamically -->
+                            </datalist>
+                            
+                            <button id="btn-find-transfer" class="btn btn-primary btn-block">
+                                <i class="fa-solid fa-calculator"></i> 최적 환승 칸 조회
+                            </button>
+                        </div>
+                        
+                        <div class="transfer-result-box hidden" id="transfer-result">
+                            <div class="result-route-summary">
+                                <span class="route-point" id="route-start">강남</span>
+                                <i class="fa-solid fa-chevron-right"></i>
+                                <span class="route-badge" id="route-transfer-station">사당역 환승</span>
+                                <i class="fa-solid fa-chevron-right"></i>
+                                <span class="route-point" id="route-end">서울역</span>
+                            </div>
+                            
+                            <div class="recommendation-badge-container">
+                                <div class="rec-car-badge">
+                                    <div class="badge-num" id="transfer-car-num">7</div>
+                                    <div class="badge-label">추천 호차</div>
+                                </div>
+                                <div class="rec-door-badge">
+                                    <div class="badge-num" id="transfer-door-num">4</div>
+                                    <div class="badge-label">승차 도어</div>
+                                </div>
+                            </div>
+                            
+                            <p class="recommendation-text" id="transfer-desc">사당역 환승 시 2호선 -> 4호선 환승은 7호차 4번 문 탑승 추천</p>
+                            
+                            <div class="transfer-visual-diagram">
+                                <div class="train-platform-visual">
+                                    <div class="platform-line"></div>
+                                    <div class="transfer-stairs-marker"><i class="fa-solid fa-up-down-left-right"></i> 환승 통로</div>
+                                    <div class="rec-train-marker" id="transfer-marker-car">추천: 7호차 4-4</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Tab: Exit -->
+                <div id="tab-exit" class="tab-pane">
+                    <div class="pane-header">
+                        <h3><i class="fa-solid fa-door-open icon-accent"></i> 출구 최적 칸 추천</h3>
+                        <p>내리시는 역의 출구 번호와 가장 인접한 열차 탑승 칸을 찾아 이동 시간을 줄이세요.</p>
+                    </div>
+                    
+                    <div class="exit-card glass-card">
+                        <div class="exit-form-grid">
+                            <div class="control-group">
+                                <label for="exit-select-station"><i class="fa-solid fa-map-pin"></i> 역 선택</label>
+                                <select id="exit-select-station" class="styled-select">
+                                    <option value="">역을 선택하세요</option>
+                                </select>
+                            </div>
+                            
+                            <div class="control-group">
+                                <label for="exit-select-line"><i class="fa-solid fa-route"></i> 노선 선택</label>
+                                <select id="exit-select-line" class="styled-select" disabled>
+                                    <option value="">노선을 선택하세요</option>
+                                </select>
+                            </div>
+                            
+                            <div class="control-group">
+                                <label for="exit-select-no"><i class="fa-solid fa-arrow-up-right-from-square"></i> 출구 번호</label>
+                                <select id="exit-select-no" class="styled-select" disabled>
+                                    <option value="">출구를 선택하세요</option>
+                                    <option value="1번">1번 출구</option>
+                                    <option value="2번">2번 출구</option>
+                                    <option value="3번">3번 출구</option>
+                                    <option value="4번">4번 출구</option>
+                                    <option value="5번">5번 출구</option>
+                                    <option value="6번">6번 출구</option>
+                                    <option value="7번">7번 출구</option>
+                                    <option value="8번">8번 출구</option>
+                                    <option value="9번">9번 출구</option>
+                                    <option value="10번">10번 출구</option>
+                                    <option value="11번">11번 출구</option>
+                                    <option value="12번">12번 출구</option>
+                                </select>
+                            </div>
+                        </div>
+                        
+                        <div class="exit-result-box hidden" id="exit-result">
+                            <div class="recommendation-badge-container">
+                                <div class="rec-car-badge exit-badge">
+                                    <div class="badge-num" id="exit-car-num">3</div>
+                                    <div class="badge-label">추천 호차</div>
+                                </div>
+                                <div class="rec-door-badge exit-badge">
+                                    <div class="badge-num" id="exit-door-num">2</div>
+                                    <div class="badge-label">승차 도어</div>
+                                </div>
+                            </div>
+                            <h4 class="exit-result-text" id="exit-desc">2번 출구 이용 시 3호차 3-2 탑승 추천</h4>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Tab: Report -->
+                <div id="tab-report" class="tab-pane">
+                    <div class="pane-header">
+                        <h3><i class="fa-solid fa-bullhorn icon-accent"></i> 실시간 열차 상황 제보</h3>
+                        <p>현재 탑승 중이신 열차의 쾌적도나 혼잡 상황을 실시간 제보하여 다른 탑승객들과 공유해 주세요.</p>
+                    </div>
+                    
+                    <div class="report-card glass-card">
+                        <!-- Login required barrier -->
+                        <div class="report-barrier" id="report-login-needed">
+                            <i class="fa-solid fa-lock"></i>
+                            <h4>실시간 제보는 로그인이 필요합니다</h4>
+                            <p>로그인 후 탑승 중이신 지하철 칸의 정보를 제보해 주시면 고맙겠습니다.</p>
+                            <button class="btn btn-primary" id="btn-barrier-login"><i class="fa-solid fa-right-to-bracket"></i> 로그인 하러가기</button>
+                        </div>
+                        
+                        <!-- Report form -->
+                        <form id="form-report" class="report-form-content hidden">
+                            <div class="report-grid">
+                                <div class="control-group">
+                                    <label><i class="fa-solid fa-route"></i> 노선</label>
+                                    <select id="report-line" class="styled-select" required>
+                                        <option value="">노선 선택</option>
+                                    </select>
+                                </div>
+                                
+                                <div class="control-group">
+                                    <label><i class="fa-solid fa-map-pin"></i> 직전/현재 역</label>
+                                    <select id="report-station" class="styled-select" required disabled>
+                                        <option value="">역 선택</option>
+                                    </select>
+                                </div>
+                                
+                                <div class="control-group">
+                                    <label><i class="fa-solid fa-train"></i> 열차 번호</label>
+                                    <input type="text" id="report-train-no" placeholder="예: 2042" required>
+                                </div>
+                                
+                                <div class="control-group">
+                                    <label><i class="fa-solid fa-cubes"></i> 탑승 칸 (호차)</label>
+                                    <select id="report-car" class="styled-select" required>
+                                        <option value="">호차 선택</option>
+                                        <option value="1">1호차</option>
+                                        <option value="2">2호차</option>
+                                        <option value="3">3호차</option>
+                                        <option value="4">4호차</option>
+                                        <option value="5">5호차</option>
+                                        <option value="6">6호차</option>
+                                        <option value="7">7호차</option>
+                                        <option value="8">8호차</option>
+                                        <option value="9">9호차</option>
+                                        <option value="10">10호차</option>
+                                    </select>
+                                </div>
+                            </div>
+                            
+                            <div class="control-group">
+                                <label><i class="fa-solid fa-circle-question"></i> 제보 유형</label>
+                                <div class="report-type-selectors">
+                                    <label class="report-type-btn">
+                                        <input type="radio" name="report_type" value="congestion_crowded" required>
+                                        <div class="btn-inner">
+                                            <i class="fa-solid fa-users"></i>
+                                            <span>사람이 많음 (혼잡)</span>
+                                        </div>
+                                    </label>
+                                    <label class="report-type-btn">
+                                        <input type="radio" name="report_type" value="congestion_relaxed">
+                                        <div class="btn-inner">
+                                            <i class="fa-solid fa-user-minus"></i>
+                                            <span>사람이 적음 (여유)</span>
+                                        </div>
+                                    </label>
+                                    <label class="report-type-btn">
+                                        <input type="radio" name="report_type" value="cooling_very_cool">
+                                        <div class="btn-inner">
+                                            <i class="fa-solid fa-snowflake"></i>
+                                            <span>매우 시원함</span>
+                                        </div>
+                                    </label>
+                                    <label class="report-type-btn">
+                                        <input type="radio" name="report_type" value="cooling_weak">
+                                        <div class="btn-inner">
+                                            <i class="fa-solid fa-temperature-arrow-up"></i>
+                                            <span>냉방 약함 / 약냉방</span>
+                                        </div>
+                                    </label>
+                                </div>
+                            </div>
+                            
+                            <div class="control-group">
+                                <label for="report-comment"><i class="fa-regular fa-comment-dots"></i> 기타 의견 (옵션)</label>
+                                <textarea id="report-comment" placeholder="추가 의견을 작성해 주세요. (예: 5-2 출구 앞 혼잡 등)" rows="3"></textarea>
+                            </div>
+                            
+                            <button type="submit" class="btn btn-primary btn-block btn-large">
+                                <i class="fa-solid fa-paper-plane"></i> 제보 제출하기
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </section>
+        </main>
+        
+        <footer class="app-footer">
+            <p>&copy; 2026 Metro Mate. All Rights Reserved. 지하철 실시간 혼잡도 및 최적 칸 찾기 서비스.</p>
+        </footer>
+    </div>
+
+    <!-- Login Modal -->
+    <div class="modal-overlay hidden" id="modal-auth">
+        <div class="auth-modal glass-card">
+            <div class="modal-header">
+                <h3 id="auth-modal-title">로그인</h3>
+                <button class="btn-close-modal" id="btn-close-auth"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            
+            <div class="auth-tabs">
+                <button class="auth-tab-btn active" id="tab-login-btn">로그인</button>
+                <button class="auth-tab-btn" id="tab-register-btn">회원가입</button>
+            </div>
+            
+            <form id="form-auth" class="auth-form">
+                <div class="control-group">
+                    <label for="auth-username">아이디</label>
+                    <input type="text" id="auth-username" required placeholder="아이디를 입력하세요">
+                </div>
+                
+                <div class="control-group">
+                    <label for="auth-password">비밀번호</label>
+                    <input type="password" id="auth-password" required placeholder="비밀번호를 입력하세요">
+                </div>
+                
+                <button type="submit" class="btn btn-primary btn-block" id="btn-auth-submit">로그인</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Toast Notifications -->
+    <div id="toast-container" class="toast-container"></div>
+    
+    <!-- Custom Scripts -->
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
